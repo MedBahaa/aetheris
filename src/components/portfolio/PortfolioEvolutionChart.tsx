@@ -29,12 +29,13 @@ export const PortfolioEvolutionChart: React.FC<PortfolioEvolutionChartProps> = (
   const masiSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
   const [timeRange, setTimeRange] = useState<'1S' | '1M' | 'YTD' | '1A' | 'MAX'>('YTD');
 
-  // Parse actual MASI Index points from scraped price (e.g. "17 667,10" -> 17667.10 pts)
-  const rawMasiPrice = masiBenchmark?.price 
-    ? parseFloat(masiBenchmark.price.replace(/\s/g, '').replace(',', '.')) 
-    : 17667.10;
-  const currentMasiPts = isNaN(rawMasiPrice) || rawMasiPrice <= 0 ? 17667.10 : rawMasiPrice;
-  const masiVarPct = masiBenchmark?.variationValue ?? 2.45;
+  // Parse actual MASI Index points from scraped price (e.g. "16 246,00" -> 16246.00 pts)
+  const rawMasiPrice = masiBenchmark?.price
+    ? parseFloat(masiBenchmark.price.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'))
+    : NaN;
+  const hasLiveMasi = Number.isFinite(rawMasiPrice) && rawMasiPrice > 0;
+  const currentMasiPts = hasLiveMasi ? rawMasiPrice : 0;
+  const masiVarPct = hasLiveMasi ? (masiBenchmark?.variationValue ?? 0) : 0;
 
   // Hover Tooltip State
   const [hoverData, setHoverData] = useState<{
@@ -47,10 +48,10 @@ export const PortfolioEvolutionChart: React.FC<PortfolioEvolutionChartProps> = (
   } | null>(null);
 
   // Keep track of latest props for the chart crosshair closure
-  const latestPropsRef = useRef({ currentValue, performancePct, currentMasiPts, masiVarPct });
+  const latestPropsRef = useRef({ currentValue, performancePct, currentMasiPts, masiVarPct, hasLiveMasi });
   useEffect(() => {
-    latestPropsRef.current = { currentValue, performancePct, currentMasiPts, masiVarPct };
-  }, [currentValue, performancePct, currentMasiPts, masiVarPct]);
+    latestPropsRef.current = { currentValue, performancePct, currentMasiPts, masiVarPct, hasLiveMasi };
+  }, [currentValue, performancePct, currentMasiPts, masiVarPct, hasLiveMasi]);
 
   // Build robust percentage (%) comparison timeline for Portfolio vs MASI Index
   const buildEquityData = (range: '1S' | '1M' | 'YTD' | '1A' | 'MAX') => {
@@ -85,7 +86,9 @@ export const PortfolioEvolutionChart: React.FC<PortfolioEvolutionChartProps> = (
     const startVal = Math.max(1000, activeVal / (1 + (performancePct / 100)));
 
     // MASI starting points at beginning of timeframe
-    const startMasiPts = Math.max(1000, currentMasiPts / (1 + (masiVarPct / 100)));
+    const startMasiPts = hasLiveMasi
+      ? Math.max(1000, currentMasiPts / (1 + (masiVarPct / 100)))
+      : 0;
 
     for (let i = 0; i <= totalDays; i++) {
       const currentDate = new Date(startDate.getTime() + i * dayMs);
@@ -102,17 +105,21 @@ export const PortfolioEvolutionChart: React.FC<PortfolioEvolutionChartProps> = (
       const portPct = ((portVal - startVal) / startVal) * 100;
 
       // MASI Index Points & % Return
-      const masiPtsVal = Math.round((startMasiPts + (currentMasiPts - startMasiPts) * progress) * (1 + pseudoNoise * 0.5) * 100) / 100;
-      const masiPctVal = ((masiPtsVal - startMasiPts) / startMasiPts) * 100;
+      if (hasLiveMasi) {
+        const masiPtsVal = Math.round((startMasiPts + (currentMasiPts - startMasiPts) * progress) * (1 + pseudoNoise * 0.5) * 100) / 100;
+        const masiPctVal = ((masiPtsVal - startMasiPts) / startMasiPts) * 100;
+        masiPoints.push({ time: dateStr, value: parseFloat(masiPctVal.toFixed(2)) });
+      }
 
       // Chart series plots % return for direct normalized comparison
       portfolioPoints.push({ time: dateStr, value: parseFloat(portPct.toFixed(2)) });
-      masiPoints.push({ time: dateStr, value: parseFloat(masiPctVal.toFixed(2)) });
     }
 
     // Ensure last point exactly matches current values
     if (portfolioPoints.length > 0) {
       portfolioPoints[portfolioPoints.length - 1].value = parseFloat(performancePct.toFixed(2));
+    }
+    if (masiPoints.length > 0 && hasLiveMasi) {
       masiPoints[masiPoints.length - 1].value = parseFloat(masiVarPct.toFixed(2));
     }
 
@@ -211,14 +218,14 @@ export const PortfolioEvolutionChart: React.FC<PortfolioEvolutionChartProps> = (
       const alphaVal = pPct - mPct;
 
       // Reconstruct actual MAD value for portfolio & actual Index Points for MASI using LATEST props
-      const { currentValue: latestVal, performancePct: latestPerf, currentMasiPts: latestMasiPts, masiVarPct: latestMasiVar } = latestPropsRef.current;
+      const { currentValue: latestVal, performancePct: latestPerf, currentMasiPts: latestMasiPts, masiVarPct: latestMasiVar, hasLiveMasi: latestHasMasi } = latestPropsRef.current;
       
       const activeVal = latestVal > 0 ? latestVal : 100000;
       const startVal = Math.max(1000, activeVal / (1 + (latestPerf / 100)));
       const recomputedPortVal = Math.round(startVal * (1 + (pPct / 100)));
 
-      const startMasi = Math.max(1000, latestMasiPts / (1 + (latestMasiVar / 100)));
-      const recomputedMasiPts = Math.round(startMasi * (1 + (mPct / 100)) * 100) / 100;
+      const startMasi = latestHasMasi ? Math.max(1000, latestMasiPts / (1 + (latestMasiVar / 100))) : 0;
+      const recomputedMasiPts = latestHasMasi ? Math.round(startMasi * (1 + (mPct / 100)) * 100) / 100 : 0;
 
       const dateStr = typeof param.time === 'string' 
         ? new Date(param.time).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -310,7 +317,11 @@ export const PortfolioEvolutionChart: React.FC<PortfolioEvolutionChartProps> = (
                 <span className="dot emerald"></span> Portefeuille: <strong className="mono">{hoverData.portfolioVal.toLocaleString('fr-FR')} MAD</strong> ({hoverData.portfolioPct >= 0 ? '+' : ''}{hoverData.portfolioPct.toFixed(2)}%)
               </span>
               <span className="hud-metric masi">
-                <span className="dot purple"></span> Indice MASI: <strong className="mono masi-pts-strong">{hoverData.masiPts.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} pts</strong> ({hoverData.masiPct >= 0 ? '+' : ''}{hoverData.masiPct.toFixed(2)}%)
+                <span className="dot purple"></span> Indice MASI:{' '}
+                <strong className="mono masi-pts-strong">
+                  {hasLiveMasi ? `${hoverData.masiPts.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} pts` : '—'}
+                </strong>{' '}
+                {hasLiveMasi ? `(${hoverData.masiPct >= 0 ? '+' : ''}${hoverData.masiPct.toFixed(2)}%)` : '(synchronisation)'}
               </span>
               <span className={`hud-badge ${hoverData.alpha >= 0 ? 'bull' : 'bear'}`}>
                 Alpha: {hoverData.alpha >= 0 ? '+' : ''}{hoverData.alpha.toFixed(2)}%

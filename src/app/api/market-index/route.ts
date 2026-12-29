@@ -3,6 +3,8 @@ import { IndexScraper } from '@/lib/scrapers/index-scraper';
 import { corsHeaders, handleOptionsRequest } from '@/lib/api-headers';
 import { checkRateLimitAsync, getClientIp } from '@/lib/rate-limiter';
 
+export const dynamic = 'force-dynamic';
+
 export function OPTIONS() { return handleOptionsRequest(); }
 
 export async function GET(req: Request) {

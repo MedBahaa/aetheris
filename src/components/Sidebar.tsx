@@ -96,11 +96,7 @@ export default function Sidebar({
     await performCleanLogout('/login');
   };
 
-  const [marketIndex, setMarketIndex] = useState<{ price: string; variation: string; value: number }>({
-    price: '17 667,10',
-    variation: '-0,29%',
-    value: -0.29
-  });
+  const [marketIndex, setMarketIndex] = useState<{ price: string; variation: string; value: number } | null>(null);
 
   useEffect(() => {
     const fetchIndex = async () => {
@@ -232,11 +228,17 @@ export default function Sidebar({
             </div>
             <div className="status-main">
               <span className="index-val mono">
-                {marketIndex.price}
+                {marketIndex ? marketIndex.price : '—'}
               </span>
-              <span className={`index-change mono ${marketIndex.value >= 0 ? 'is-positive' : 'is-negative'}`}>
-                {marketIndex.value >= 0 ? '▲' : '▼'} {marketIndex.variation}
-              </span>
+              {marketIndex ? (
+                <span className={`index-change mono ${marketIndex.value >= 0 ? 'is-positive' : 'is-negative'}`}>
+                  {marketIndex.value >= 0 ? '▲' : '▼'} {marketIndex.variation}
+                </span>
+              ) : (
+                <span className="index-change mono">
+                  SYNCHRO...
+                </span>
+              )}
             </div>
           </div>
 

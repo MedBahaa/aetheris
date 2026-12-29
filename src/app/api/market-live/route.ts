@@ -4,6 +4,8 @@ import { supabaseAdmin } from '@/lib/supabase-server';
 import { checkRateLimitAsync, getClientIp } from '@/lib/rate-limiter';
 import { corsHeaders, handleOptionsRequest } from '@/lib/api-headers';
 
+export const dynamic = 'force-dynamic';
+
 // Preflight CORS
 export function OPTIONS() { return handleOptionsRequest(); }
 
@@ -48,11 +50,16 @@ export async function GET(req: Request) {
         return corsHeaders(NextResponse.json({
           ...result,
           ipoSync: syncSummary,
+        }, {
+          headers: { 'Cache-Control': 'no-store' },
         }));
       }
 
       // Vérification quotidienne unique à 10h00 en arrière-plan
       MarketListScraper.triggerBackgroundDiscoverySync(supabaseAdmin, result.stocks);
+      return corsHeaders(NextResponse.json(result, {
+        headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' },
+      }));
     }
     
     return corsHeaders(NextResponse.json(result));

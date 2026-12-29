@@ -941,8 +941,12 @@ export class PortfolioService {
     if (marketData.status === 'success' && marketData.stocks) {
       marketData.stocks.forEach((s: any) => {
         const price = parseFloat(s.price.replace(',', '.').replace(/\s/g, ''));
-        if (!isNaN(price)) {
-          pricesMap.set(s.symbol.toLowerCase(), price);
+        if (!isNaN(price) && price > 0) {
+          if (s.symbol) pricesMap.set(String(s.symbol).toLowerCase(), price);
+          if (s.ticker) pricesMap.set(String(s.ticker).toLowerCase(), price);
+          const resolvedKey = SymbolMapper.resolve(s.ticker || s.symbol).toLowerCase();
+          if (resolvedKey) pricesMap.set(resolvedKey, price);
+          if (s.name) pricesMap.set(String(s.name).toLowerCase(), price);
         }
       });
     }
@@ -962,7 +966,10 @@ export class PortfolioService {
 
         let stockValuation = 0;
         holdings.forEach(h => {
-          const currentPrice = pricesMap.get(h.symbol.toLowerCase()) || h.weightedAveragePrice;
+          const currentPrice =
+            pricesMap.get(h.symbol.toLowerCase()) ??
+            pricesMap.get(SymbolMapper.resolve(h.symbol).toLowerCase()) ??
+            h.weightedAveragePrice;
           stockValuation += h.totalQuantity * currentPrice;
         });
 

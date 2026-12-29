@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { MarketListScraper } from '@/lib/scrapers/market-list-scraper';
+import { SymbolMapper } from '@/lib/symbol-mapper';
 import { supabaseAdmin } from '@/lib/supabase-server';
 import { InputSanitizer } from '@/lib/input-sanitizer';
 import { verifyCronSecret } from '@/lib/cron-auth';
@@ -95,10 +96,23 @@ export async function GET(request: Request) {
 
     // 3. Vérifier chaque alerte
     for (const alert of alerts) {
+      const alertRaw = String(alert.symbol || '').trim().toLowerCase();
+      const alertResolved = SymbolMapper.resolve(alert.symbol).toLowerCase();
+
       const stock = result.stocks.find(
-        (s: { symbol: string; price: string }) =>
-          s.symbol.toLowerCase() === alert.symbol.toLowerCase() ||
-          s.symbol.toLowerCase().includes(alert.symbol.toLowerCase())
+        (s: { symbol: string; ticker?: string; name?: string; price: string }) => {
+          const symLower = (s.symbol || '').toLowerCase();
+          const tickerLower = (s.ticker || '').toLowerCase();
+          const nameLower = (s.name || '').toLowerCase();
+          const stockResolved = SymbolMapper.resolve(s.ticker || s.symbol).toLowerCase();
+          return (
+            (alertResolved && stockResolved === alertResolved) ||
+            (tickerLower && tickerLower === alertRaw) ||
+            symLower === alertRaw ||
+            nameLower === alertRaw ||
+            (alertRaw.length >= 3 && (symLower.includes(alertRaw) || nameLower.includes(alertRaw)))
+          );
+        }
       );
 
       if (!stock) continue;

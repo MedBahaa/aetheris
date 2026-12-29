@@ -22,6 +22,7 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'BANQUE POPULAIRE': 'BCP',
   'CENTRALE POPULAIRE': 'BCP',
   'BANQUE CENTRALE POPULAIRE': 'BCP',
+  'BANQUE CENTRALE POPULAIRE SA': 'BCP',
   'BCP': 'BCP',
   'CREDIT DU MAROC': 'CDM',
   'CDM': 'CDM',
@@ -29,15 +30,20 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'CFG BANK': 'CFG',
   'CFG': 'CFG',
   'CIH BANK': 'CIH',
+  'CREDIT IMMOBILIER ET HOTELIER': 'CIH',
+  'CREDIT IMMOBILIER ET HOTELIER SA': 'CIH',
   'CIH': 'CIH',
   'BMCI': 'BCI',
   'BCI': 'BCI',
 
   // Financial Services & Fintech (incl. Cash Plus IPO)
   'CASH PLUS': 'CAP',
+  'CASH PLUS S A': 'CAP',
   'CASHPLUS': 'CAP',
   'CAP': 'CAP',
   'EQDOM': 'EQD',
+  'SOCIETE D EQUIPEMENT DOMESTIQUE ET MENAGER': 'EQD',
+  'SOCIETE D EQUIPEMENT DOMESTIQUE ET MENAGER SA': 'EQD',
   'EQD': 'EQD',
   'SALAFIN': 'SLF',
   'SAL': 'SLF',
@@ -59,8 +65,11 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'VICENNE': 'VCN',
   'VCN': 'VCN',
   'T2S GRO HOLDING': 'T2S',
+  'T2S GROUP HOLDING': 'T2S',
   'T2S GRO': 'T2S',
   'T2S': 'T2S',
+  'LAPROPHAN': 'LPH',
+  'LPH': 'LPH',
 
   // Energy & Utilities
   'TAQA MOROCCO': 'TQM',
@@ -73,8 +82,11 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'TOTAL': 'TMA',
   'TMA': 'TMA',
   'AFRIQUIA GAZ': 'AFI',
+  'GAZ': 'AFI',
   'AFG': 'AFI',
   'AFI': 'AFI',
+  'JET ENERGY': 'NRJ',
+  'NRJ': 'NRJ',
 
   // Construction, Building Materials & Real Estate (incl. TGCC, SGTM IPOs)
   'CIMENTS DU MAROC': 'CMA',
@@ -83,19 +95,29 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'CMA': 'CMA',
   'LAFARGEHOLCIM': 'LHM',
   'LAFARGEHOLCIM MAROC': 'LHM',
+  'HOLCIM MAROC': 'LHM',
+  'HOLCIM MAROC S A': 'LHM',
   'LAFARGE': 'LHM',
   'HOLCIM': 'LHM',
   'LHM': 'LHM',
   'ALLIANCES': 'ADI',
+  'ALLIANCES DEVELOPPEMENT IMMOBILIERE': 'ADI',
+  'ALLIANCES DEVELOPPEMENT IMMOBILIERE STE SA': 'ADI',
   'ADI': 'ADI',
   'DOHA': 'ADH',
   'ADDOHA': 'ADH',
+  'DOUJA PROMOTION GROUPE ADDOHA': 'ADH',
+  'DOUJA PROMOTION GROUPE ADDOHA SA': 'ADH',
   'ADH': 'ADH',
   'TGCC': 'TGC',
+  'TRAVAUX GENERAUX DE CONSTRUCTION DE CASABLANCA': 'TGC',
+  'TRAVAUX GENERAUX DE CONSTRUCTION DE CASABLANCA S A': 'TGC',
   'TGC': 'TGC',
   'SGTM': 'GTM',
+  'SOCIETE GENERALE DES TRAVAUX DU MAROC': 'GTM',
   'GTM': 'GTM',
   'RESIDENCES DAR SAADA': 'RDS',
+  'RESIDENCES DAR SAADA S A': 'RDS',
   'RESID DAR SAADA': 'RDS',
   'DAR SAADA': 'RDS',
   'RDS': 'RDS',
@@ -106,6 +128,8 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'IMMORENTE INVEST': 'IMO',
   'IMO': 'IMO',
   'BALIMA': 'BAL',
+  'SOCIETE IMMOBILIERE BALIMA': 'BAL',
+  'SOCIETE IMMOBILIERE BALIMA SA': 'BAL',
   'BAL': 'BAL',
   'FENIE BROSSETTE': 'FBR',
   'FENIE': 'FBR',
@@ -124,6 +148,8 @@ export const SYMBOL_ALIASES: Record<string, string> = {
 
   // Retail, Auto & Transport
   'LABEL VIE': 'LBV',
+  'LABEL VIE GROUPE': 'LBV',
+  'LBG': 'LBV',
   'LBV': 'LBV',
   'MARSA MAROC': 'MSA',
   'SODEP': 'MSA',
@@ -139,7 +165,11 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'ENNAKL': 'NKL',
   'NKL': 'NKL',
   'CTM': 'CTM',
+  'COMPAGNIE DE TRANSPORT AU MAROC': 'CTM',
+  'COMPAGNIE DE TRANSPORT AU MAROC SA': 'CTM',
   'SRM': 'SRM',
+  'SOCIETE DE REALISATIONS MECANIQUES': 'SRM',
+  'SOCIETE DE REALISATIONS MECANIQUES SA': 'SRM',
   'RISMA': 'RIS',
   'RIS': 'RIS',
 
@@ -153,6 +183,8 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'LESIEUR TOURAUD': 'LES',
   'LES': 'LES',
   'OULMES': 'OUL',
+  'LES EAUX MINERALES D OULMES': 'OUL',
+  'LES EAUX MINERALES D OULMES SA': 'OUL',
   'OUL': 'OUL',
   'MUTANDIS': 'MUT',
   'MUT': 'MUT',
@@ -176,9 +208,13 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'COMPAGNIE MINIERE DE TOUISSIT': 'CMT',
   'CMT': 'CMT',
   'SMI': 'SMI',
+  'SOCIETE METALLURGIQUE D IMITER': 'SMI',
+  'SOCIETE METALLURGIQUE D IMITER SA': 'SMI',
   'REBAB COMPANY': 'REB',
   'REB': 'REB',
   'SNEP': 'SNP',
+  'NATIONALE D ELECTROLYSE ET DE PETROCHIMIE': 'SNP',
+  'NATIONALE D ELECTROLYSE ET DE PETROCHIMIE STE SA': 'SNP',
   'SNP': 'SNP',
   'MAGHREB OXYGENE': 'MOX',
   'MOX': 'MOX',
@@ -190,6 +226,9 @@ export const SYMBOL_ALIASES: Record<string, string> = {
   'STROC INDUSTRIE': 'STR',
   'STROC INDUS': 'STR',
   'STR': 'STR',
+  'WATEC': 'WTC',
+  'WATEC S A': 'WTC',
+  'WTC': 'WTC',
 
   // Holdings
   'DELTA HOLDING': 'DHO',
@@ -200,6 +239,7 @@ export const SYMBOL_ALIASES: Record<string, string> = {
 
   // Insurance
   'ATLANTASANAD': 'ATH',
+  'ATL': 'ATH',
   'ASW': 'ATH',
   'ATH': 'ATH',
   'SANLAM': 'SAH',
@@ -216,16 +256,22 @@ export const SYMBOL_ALIASES: Record<string, string> = {
 
   // Tech & IT
   'HPS': 'HPS',
+  'HIGHTECH PAYMENT': 'HPS',
+  'HIGHTECH PAYMENT SYSTEMS': 'HPS',
+  'HIGHTECH PAYMENT SYSTEMS SA': 'HPS',
   'DISWAY': 'DWY',
   'DIS': 'DWY',
   'DWY': 'DWY',
   'DISTY TECHNOLOGIES': 'DSH',
   'DISTY TECHNOLOG': 'DSH',
   'DISTY': 'DSH',
+  'DYT': 'DSH',
   'DSH': 'DSH',
   'MICRODATA': 'MIC',
   'MIC': 'MIC',
   'S2M': 'S2M',
+  'SOCIETE MAGHREBINE DE MONETIQUE': 'S2M',
+  'SOCIETE MAGHREBINE DE MONETIQUE SA': 'S2M',
   'M2M GROUP': 'M2M',
   'M2M': 'M2M',
   'INVOLYS': 'INV',
@@ -263,6 +309,7 @@ export const STATIC_SECTOR_MAP: Record<string, string> = {
   'PRO': 'Pharmacie',
   'T2S': 'Santé & Médical',
   'VCN': 'Santé & Médical',
+  'LPH': 'Santé & Médical',
 
   // Bâtiment, Matériaux & Immobilier
   'LHM': 'Bâtiment & Matériaux',
@@ -285,6 +332,7 @@ export const STATIC_SECTOR_MAP: Record<string, string> = {
 
   // Énergie, Mines & Chimie
   'TQM': 'Énergie & Utilities',
+  'NRJ': 'Énergie & Utilities',
   'TMA': 'Énergie & Pétrole',
   'AFI': 'Énergie & Gaz',
   'MNG': 'Mines',
@@ -296,6 +344,7 @@ export const STATIC_SECTOR_MAP: Record<string, string> = {
   'MDP': 'Industrie',
   'DLM': 'Industrie',
   'STR': 'Industrie',
+  'WTC': 'Industrie',
 
   // Agroalimentaire, Agriculture & Distribution
   'CSR': 'Agroalimentaire',
@@ -456,7 +505,9 @@ export const CANONICAL_COMPANY_NAMES: Record<string, string> = {
   'PRO': 'PROMOPHARM',
   'VCN': 'VICENNE',
   'T2S': 'T2S GRO HOLDING',
+  'LPH': 'LAPROPHAN',
   'TQM': 'TAQA MOROCCO',
+  'NRJ': 'JET ENERGY',
   'TMA': 'TOTALENERGIES MARKETING MAROC',
   'AFI': 'AFRIQUIA GAZ',
   'CMA': 'CIMENTS DU MAROC',
@@ -502,6 +553,7 @@ export const CANONICAL_COMPANY_NAMES: Record<string, string> = {
   'MDP': 'MED PAPER',
   'DLM': 'DELATTRE LEVIVIER',
   'STR': 'STROC INDUSTRIE',
+  'WTC': 'WATEC',
   'DHO': 'DELTA HOLDING',
   'ZDJ': 'ZELLIDJA',
   'ATH': 'ATLANTASANAD',
@@ -611,6 +663,18 @@ export class SymbolMapper {
     }
 
     return clean;
+  }
+
+  /**
+   * Indique si un ticker dispose d'un nom officiel connu dans le référentiel statique ou dynamique.
+   */
+  static hasCanonicalName(input: string): boolean {
+    if (!input) return false;
+    const symbol = this.resolve(input);
+    return (
+      Object.prototype.hasOwnProperty.call(CANONICAL_COMPANY_NAMES, symbol) ||
+      Object.prototype.hasOwnProperty.call(this.dynamicNames, symbol)
+    );
   }
 
   /**

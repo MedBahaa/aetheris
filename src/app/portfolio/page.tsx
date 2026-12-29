@@ -193,13 +193,23 @@ export default function PortfolioPage() {
       const liveData = (pricesData && pricesData.status === 'success' && pricesData.stocks) ? pricesData.stocks : [];
 
       const holdingsWithPrice = calculatedHoldings.map(h => {
-        const live = liveData.find((l: { symbol: string; price: any; sector?: string }) => {
-          const normalizedLive = SymbolMapper.resolve(l.symbol);
-          const normalizedHolding = SymbolMapper.resolve(h.symbol);
-          return normalizedLive === normalizedHolding || l.symbol === h.symbol;
+        const holdingUpper = h.symbol.toUpperCase();
+        const normalizedHolding = SymbolMapper.resolve(h.symbol);
+
+        const live = liveData.find((l: { symbol: string; ticker?: string; name?: string; price: any; sector?: string }) => {
+          const liveSymbolUpper = (l.symbol || '').toUpperCase();
+          const liveTickerUpper = (l.ticker || '').toUpperCase();
+          const normalizedLive = SymbolMapper.resolve(l.ticker || l.symbol);
+          const normalizedLiveName = l.name ? SymbolMapper.resolve(l.name) : '';
+          return (
+            normalizedLive === normalizedHolding ||
+            (liveTickerUpper !== '' && liveTickerUpper === holdingUpper) ||
+            liveSymbolUpper === holdingUpper ||
+            (normalizedLiveName !== '' && normalizedLiveName === normalizedHolding)
+          );
         });
 
-        const rawSector = (live ? live.sector : undefined) || sectorMap[h.symbol] || sectorMap[SymbolMapper.resolve(h.symbol)];
+        const rawSector = (live ? live.sector : undefined) || sectorMap[h.symbol] || sectorMap[normalizedHolding];
         const sector = SymbolMapper.getSector(h.symbol, rawSector);
 
         return {

@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { SymbolMapper } from '../symbol-mapper';
+import { SymbolMapper, CANONICAL_COMPANY_NAMES, STATIC_SECTOR_MAP } from '../symbol-mapper';
 
 export interface LiveStockData {
   symbol: string;
@@ -94,12 +94,21 @@ function normalizeSearchToken(s: string): string {
 export class MarketListScraper {
   private static cache: MarketListResult | null = null;
   private static lastFetchTime: number = 0;
+  private static bmceDownUntil: number = 0;
   private static readonly CACHE_TTL = 30000; // 30 secondes
+  private static readonly BMCE_COOLDOWN_MS = 180_000; // 3 minutes
 
   // Cache de découverte multi-sources (TradingView CSEMA) pour capter les nouvelles IPO
   private static discoveredExtraStocks: LiveStockData[] = [];
   private static lastDailyIpoCheckDate: string = ''; // Format YYYY-MM-DD (Africa/Casablanca)
   private static isDbSyncRunning: boolean = false;
+
+  static clearCache(): void {
+    this.cache = null;
+    this.lastFetchTime = 0;
+    this.bmceDownUntil = 0;
+    this.discoveredExtraStocks = [];
+  }
 
   /**
    * Retourne la date (YYYY-MM-DD), l'heure et la minute actuelles au fuseau horaire de la Bourse de Casablanca.
@@ -217,7 +226,7 @@ export class MarketListScraper {
    */
   private static async scrapeFromBMCE(): Promise<LiveStockData[]> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timeout = setTimeout(() => controller.abort(), 5000);
 
     try {
       const response = await fetch(BMCE_LIST_URL, {
@@ -487,17 +496,27 @@ export class MarketListScraper {
         const valTradedNum = Math.max(0, Number(d[9] || qtyNum * priceNum));
         const tvSector = d[10] ? String(d[10]) : undefined;
 
-        const canonicalTicker = SymbolMapper.resolve(rawTicker) || rawTicker;
-        const canonicalName =
-          SymbolMapper.getCanonicalName(canonicalTicker) !== canonicalTicker
-            ? SymbolMapper.getCanonicalName(canonicalTicker)
-            : rawDesc.toUpperCase();
+        // Priorité à la raison sociale pour éviter les collisions de tickers TradingView (ex: CSEMA:ATH = Auto Hall, CSEMA:AFI = Afric Industries)
+        const descResolved = SymbolMapper.resolve(rawDesc);
+        const descIsKnown =
+          Object.prototype.hasOwnProperty.call(CANONICAL_COMPANY_NAMES, descResolved) ||
+          Object.prototype.hasOwnProperty.call(STATIC_SECTOR_MAP, descResolved);
+        const canonicalTicker = descIsKnown
+          ? descResolved
+          : (SymbolMapper.resolve(rawTicker) || rawTicker);
+
+        const hasKnownName = Object.prototype.hasOwnProperty.call(CANONICAL_COMPANY_NAMES, canonicalTicker);
+        const canonicalName = hasKnownName
+          ? CANONICAL_COMPANY_NAMES[canonicalTicker]
+          : (SymbolMapper.getCanonicalName(canonicalTicker) !== canonicalTicker
+              ? SymbolMapper.getCanonicalName(canonicalTicker)
+              : rawDesc.toUpperCase());
         const bmceId = SymbolMapper.getBmceId(canonicalTicker) || SymbolMapper.getBmceId(rawDesc) || undefined;
         const sector = SymbolMapper.getSector(canonicalTicker, tvSector || canonicalName);
 
         SymbolMapper.registerDynamicCompany({
           symbol: canonicalTicker,
-          name: canonicalName,
+          name: rawDesc,
           bmceId,
           sector,
         });
@@ -517,7 +536,7 @@ export class MarketListScraper {
           quantity: qtyNum.toString(),
           volume: valTradedNum
             .toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-            .replace(/\u202f/g, ' '),
+            .replace(/[\u202f\u00a0]/g, ' '),
           high: highNum.toFixed(2).replace('.', ','),
           low: lowNum.toFixed(2).replace('.', ','),
         });
@@ -746,193 +765,204 @@ export class MarketListScraper {
     const startTime = Date.now();
     const shouldRefreshDiscovery =
       Boolean(options?.forceDiscovery) || this.shouldRunDaily10AmIpoCheck();
+    let bmceErrorMessage = 'Coupe-circuit BMCE actif';
 
-    // 1. Source institutionnelle primaire : BMCE Capital Bourse (Tableau + #tickerContainer)
-    try {
-      const bmceStocks = await this.scrapeFromBMCE();
-
-      // Découverte multi-sources (TradingView CSEMA) : exécutée 1 fois par jour à 10h00 (ou si forcée manuellement)
-      if (shouldRefreshDiscovery) {
-        try {
-          const tvStocks = await this.scrapeFromTradingViewCSEMA();
-          if (tvStocks.length > 0) {
-            this.discoveredExtraStocks = tvStocks;
-          }
-        } catch {
-          // Non-bloquant : si TradingView est indisponible, on conserve BMCE
-        }
-      }
-
-      const { merged, newlyDiscoveredSymbols } = this.mergeMarketLists(bmceStocks, this.discoveredExtraStocks);
-
-      const result: MarketListResult = {
-        stocks: merged,
-        timestamp: new Date().toISOString(),
-        totalCount: merged.length,
-        scrapeDurationMs: Date.now() - startTime,
-        status: 'success',
-        newIposDiscovered: newlyDiscoveredSymbols.length > 0 ? newlyDiscoveredSymbols : undefined,
-      };
-
-      this.cache = result;
-      this.lastFetchTime = Date.now();
-
-      return result;
-    } catch (bmceError: any) {
-      console.warn('[MarketList] Source primaire BMCE indisponible, tentative de secours validée :', bmceError.message);
-
-      // 2. Secours uniquement si BMCE est hors-ligne, avec filtrage strict d'intégrité (anti-spoofing de prix)
-      const fallbackUrl = process.env.MARKET_FEED_FALLBACK_URL;
-      if (!fallbackUrl) {
-        // Essayer TradingView CSEMA avant d'échouer si aucun MARKET_FEED_FALLBACK_URL n'est défini
-        try {
-          const tvFallbackStocks = await this.scrapeFromTradingViewCSEMA();
-          if (tvFallbackStocks.length > 0) {
-            const tvResult: MarketListResult = {
-              stocks: tvFallbackStocks,
-              timestamp: new Date().toISOString(),
-              totalCount: tvFallbackStocks.length,
-              scrapeDurationMs: Date.now() - startTime,
-              status: 'success',
-            };
-            this.cache = tvResult;
-            this.lastFetchTime = Date.now();
-            return tvResult;
-          }
-        } catch {
-          // Ignorer et continuer vers le cache mémoire
-        }
-
-        if (this.cache && this.cache.stocks.length > 0) {
-          return {
-            ...this.cache,
-            scrapeDurationMs: Date.now() - startTime,
-          };
-        }
-        return {
-          stocks: [],
-          timestamp: new Date().toISOString(),
-          totalCount: 0,
-          scrapeDurationMs: Date.now() - startTime,
-          status: 'error',
-          error: `Source marché institutionnelle indisponible (${bmceError.message})`,
-        };
-      }
-
+    // 1. Source institutionnelle primaire : BMCE Capital Bourse (sauf si coupe-circuit actif)
+    if (Date.now() >= this.bmceDownUntil) {
       try {
-        const parsedUrl = new URL(fallbackUrl);
-        if (parsedUrl.protocol !== 'https:') {
-          throw new Error('MARKET_FEED_FALLBACK_URL doit utiliser HTTPS');
-        }
-        const hostLower = parsedUrl.hostname.toLowerCase();
-        const isPrivateOrMetadataHost =
-          hostLower === 'localhost' ||
-          hostLower.endsWith('.local') ||
-          hostLower.endsWith('.internal') ||
-          /^127\./.test(hostLower) ||
-          /^10\./.test(hostLower) ||
-          /^192\.168\./.test(hostLower) ||
-          /^169\.254\./.test(hostLower) ||
-          /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostLower) ||
-          hostLower === '0.0.0.0' ||
-          hostLower === '[::1]';
-        if (isPrivateOrMetadataHost) {
-          throw new Error('MARKET_FEED_FALLBACK_URL vers hôte privé ou métadonnées bloqué (Anti-SSRF)');
-        }
+        const bmceStocks = await this.scrapeFromBMCE();
 
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 6000);
-        const response = await fetch(parsedUrl.toString(), {
-          signal: controller.signal,
-          redirect: 'error',
-          headers: { Accept: 'application/json' },
-        });
-        clearTimeout(timeout);
-
-        if (!response.ok) {
-          throw new Error(`Fallback HTTP ${response.status}`);
-        }
-
-        const parsed = await response.json();
-        if (!parsed || typeof parsed !== 'object') {
-          throw new Error('Format JSON de secours invalide');
-        }
-
-        const allStocks: LiveStockData[] = [];
-        Object.keys(parsed).forEach((symbol) => {
-          if (!/^[A-Za-zÀ-ÿ0-9.\-_&\s]{1,35}$/.test(symbol)) return;
-          const item = parsed[symbol];
-          if (!item || typeof item !== 'object') return;
-
-          const priceNum = Number(item.c || 0);
-          const varNum = Number(item.v || 0);
-          if (!isPlausibleTick(priceNum, varNum)) return;
-
-          const openingNum = Number(item.o || priceNum);
-          const highNum = Number(item.h || priceNum);
-          const lowNum = Number(item.l || priceNum);
-          const volumeNum = Math.max(0, Number(item.vol || 0));
-          const quantityNum = Math.max(0, Number(item.tr || 0));
-
-          const price = priceNum.toFixed(2).replace('.', ',');
-          const variation = (varNum >= 0 ? '+' : '') + varNum.toFixed(2).replace('.', ',') + '%';
-          const opening = openingNum.toFixed(2).replace('.', ',');
-          const high = highNum.toFixed(2).replace('.', ',');
-          const low = lowNum.toFixed(2).replace('.', ',');
-          const volume = volumeNum
-            .toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-            .replace(/\u202f/g, ' ');
-          const quantity = quantityNum.toString();
-
-          let variationAbs = '0,00';
-          if (priceNum > 0 && varNum !== 0) {
-            const prevClose = priceNum / (1 + varNum / 100);
-            const change = priceNum - prevClose;
-            variationAbs = (change >= 0 ? '+' : '') + change.toFixed(2).replace('.', ',');
+        // Découverte multi-sources (TradingView CSEMA) : exécutée 1 fois par jour à 10h00 (ou si forcée manuellement)
+        if (shouldRefreshDiscovery) {
+          try {
+            const tvStocks = await this.scrapeFromTradingViewCSEMA();
+            if (tvStocks.length > 0) {
+              this.discoveredExtraStocks = tvStocks;
+            }
+          } catch {
+            // Non-bloquant : si TradingView est indisponible, on conserve BMCE
           }
+        }
 
-          const date = new Date(Number(item.t) || Date.now());
-          const time = date.toLocaleTimeString('fr-FR', { timeZone: 'Africa/Casablanca' });
-          const ticker = SymbolMapper.resolve(symbol);
-          const canonicalName = SymbolMapper.getCanonicalName(symbol);
+        const { merged, newlyDiscoveredSymbols } = this.mergeMarketLists(bmceStocks, this.discoveredExtraStocks);
 
-          allStocks.push({
-            symbol,
-            ticker,
-            name: canonicalName,
-            bmceId: SymbolMapper.getBmceId(symbol) || undefined,
-            sector: SymbolMapper.getSector(ticker || symbol, canonicalName),
-            time,
-            opening,
-            price,
-            variation,
-            variationValue: varNum,
-            variationAbs,
-            quantity,
-            volume,
-            high,
-            low,
-          });
-        });
-
-        return {
-          stocks: allStocks,
+        const result: MarketListResult = {
+          stocks: merged,
           timestamp: new Date().toISOString(),
-          totalCount: allStocks.length,
+          totalCount: merged.length,
           scrapeDurationMs: Date.now() - startTime,
-          status: allStocks.length > 0 ? 'success' : 'error',
-          error: allStocks.length > 0 ? undefined : 'Aucune valeur valide dans le flux de secours',
+          status: 'success',
+          newIposDiscovered: newlyDiscoveredSymbols.length > 0 ? newlyDiscoveredSymbols : undefined,
         };
-      } catch (fallbackErr: any) {
-        return {
-          stocks: [],
+
+        this.cache = result;
+        this.lastFetchTime = Date.now();
+
+        return result;
+      } catch (bmceError: any) {
+        this.bmceDownUntil = Date.now() + this.BMCE_COOLDOWN_MS;
+        bmceErrorMessage = bmceError?.message || 'Erreur BMCE inconnue';
+        console.warn('[MarketList] Source primaire BMCE indisponible, bascule vers TradingView CSEMA :', bmceErrorMessage);
+      }
+    }
+
+    // 2. Source de secours temps réel officielle CSEMA : TradingView Morocco Scanner
+    try {
+      const tvFallbackStocks = await this.scrapeFromTradingViewCSEMA();
+      if (tvFallbackStocks.length > 0) {
+        const tvResult: MarketListResult = {
+          stocks: tvFallbackStocks,
           timestamp: new Date().toISOString(),
-          totalCount: 0,
+          totalCount: tvFallbackStocks.length,
           scrapeDurationMs: Date.now() - startTime,
-          status: 'error',
-          error: `BMCE error: ${bmceError.message} | Fallback error: ${fallbackErr.message}`,
+          status: 'success',
+        };
+        this.cache = tvResult;
+        this.lastFetchTime = Date.now();
+        return tvResult;
+      }
+    } catch (tvErr: any) {
+      console.warn('[MarketList] TradingView CSEMA indisponible :', tvErr?.message || tvErr);
+    }
+
+    // 3. Fallback externe optionnel (MARKET_FEED_FALLBACK_URL) avec contrôles Anti-SSRF
+    const fallbackUrl = process.env.MARKET_FEED_FALLBACK_URL;
+    if (!fallbackUrl) {
+      if (this.cache && this.cache.stocks.length > 0) {
+        return {
+          ...this.cache,
+          scrapeDurationMs: Date.now() - startTime,
         };
       }
+      return {
+        stocks: [],
+        timestamp: new Date().toISOString(),
+        totalCount: 0,
+        scrapeDurationMs: Date.now() - startTime,
+        status: 'error',
+        error: `Source marché institutionnelle indisponible (${bmceErrorMessage})`,
+      };
+    }
+
+    try {
+      const parsedUrl = new URL(fallbackUrl);
+      if (parsedUrl.protocol !== 'https:') {
+        throw new Error('MARKET_FEED_FALLBACK_URL doit utiliser HTTPS');
+      }
+      const hostLower = parsedUrl.hostname.toLowerCase();
+      const isPrivateOrMetadataHost =
+        hostLower === 'localhost' ||
+        hostLower.endsWith('.local') ||
+        hostLower.endsWith('.internal') ||
+        /^127\./.test(hostLower) ||
+        /^10\./.test(hostLower) ||
+        /^192\.168\./.test(hostLower) ||
+        /^169\.254\./.test(hostLower) ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostLower) ||
+        hostLower === '0.0.0.0' ||
+        hostLower === '[::1]';
+      if (isPrivateOrMetadataHost) {
+        throw new Error('MARKET_FEED_FALLBACK_URL vers hôte privé ou métadonnées bloqué (Anti-SSRF)');
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      const response = await fetch(parsedUrl.toString(), {
+        signal: controller.signal,
+        redirect: 'error',
+        headers: { Accept: 'application/json' },
+      });
+      clearTimeout(timeout);
+
+      if (!response.ok) {
+        throw new Error(`Fallback HTTP ${response.status}`);
+      }
+
+      const parsed = await response.json();
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('Format JSON de secours invalide');
+      }
+
+      const allStocks: LiveStockData[] = [];
+      Object.keys(parsed).forEach((symbol) => {
+        if (!/^[A-Za-zÀ-ÿ0-9.\-_&\s]{1,35}$/.test(symbol)) return;
+        const item = parsed[symbol];
+        if (!item || typeof item !== 'object') return;
+
+        const priceNum = Number(item.c || 0);
+        const varNum = Number(item.v || 0);
+        if (!isPlausibleTick(priceNum, varNum)) return;
+
+        const openingNum = Number(item.o || priceNum);
+        const highNum = Number(item.h || priceNum);
+        const lowNum = Number(item.l || priceNum);
+        const volumeNum = Math.max(0, Number(item.vol || 0));
+        const quantityNum = Math.max(0, Number(item.tr || 0));
+
+        const price = priceNum.toFixed(2).replace('.', ',');
+        const variation = (varNum >= 0 ? '+' : '') + varNum.toFixed(2).replace('.', ',') + '%';
+        const opening = openingNum.toFixed(2).replace('.', ',');
+        const high = highNum.toFixed(2).replace('.', ',');
+        const low = lowNum.toFixed(2).replace('.', ',');
+        const volume = volumeNum
+          .toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          .replace(/[\u202f\u00a0]/g, ' ');
+        const quantity = quantityNum.toString();
+
+        let variationAbs = '0,00';
+        if (priceNum > 0 && varNum !== 0) {
+          const prevClose = priceNum / (1 + varNum / 100);
+          const change = priceNum - prevClose;
+          variationAbs = (change >= 0 ? '+' : '') + change.toFixed(2).replace('.', ',');
+        }
+
+        const date = new Date(Number(item.t) || Date.now());
+        const time = date.toLocaleTimeString('fr-FR', { timeZone: 'Africa/Casablanca' });
+        const ticker = SymbolMapper.resolve(symbol);
+        const canonicalName = SymbolMapper.getCanonicalName(symbol);
+
+        allStocks.push({
+          symbol,
+          ticker,
+          name: canonicalName,
+          bmceId: SymbolMapper.getBmceId(symbol) || undefined,
+          sector: SymbolMapper.getSector(ticker || symbol, canonicalName),
+          time,
+          opening,
+          price,
+          variation,
+          variationValue: varNum,
+          variationAbs,
+          quantity,
+          volume,
+          high,
+          low,
+        });
+      });
+
+      return {
+        stocks: allStocks,
+        timestamp: new Date().toISOString(),
+        totalCount: allStocks.length,
+        scrapeDurationMs: Date.now() - startTime,
+        status: allStocks.length > 0 ? 'success' : 'error',
+        error: allStocks.length > 0 ? undefined : 'Aucune valeur valide dans le flux de secours',
+      };
+    } catch (fallbackErr: any) {
+      if (this.cache && this.cache.stocks.length > 0) {
+        return {
+          ...this.cache,
+          scrapeDurationMs: Date.now() - startTime,
+        };
+      }
+      return {
+        stocks: [],
+        timestamp: new Date().toISOString(),
+        totalCount: 0,
+        scrapeDurationMs: Date.now() - startTime,
+        status: 'error',
+        error: `BMCE error: ${bmceErrorMessage} | Fallback error: ${fallbackErr.message}`,
+      };
     }
   }
 }
